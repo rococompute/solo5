@@ -23,6 +23,7 @@ struct policy_rule {
 struct egress_policy {
     struct policy_rule rules[POLICY_MAX_RULES];
     int nrules;
+    bool no_dns; /* drop the DNS-to-gateway exemption */
 };
 
 /*
@@ -122,8 +123,10 @@ static bool policy_parse_rule(struct egress_policy *p, const char *arg,
  * With no rules all egress is allowed. Otherwise ARP and IPv4 are considered;
  * every other ethertype is denied. The documented exemptions are DHCP client
  * messages (UDP 68 -> 67, both limited broadcast and unicast renewal) and DNS
- * to the vmnet gateway's resolver. A limited broadcast is exempt only as
- * part of that DHCP exchange, not for arbitrary UDP.
+ * to the vmnet gateway's resolver (unless no_dns is set: in shared mode that
+ * resolver forwards queries to the internet, so names can carry data out).
+ * A limited broadcast is exempt only as part of that DHCP exchange, not for
+ * arbitrary UDP.
  */
 static bool policy_allows(const struct egress_policy *p, const uint8_t *f,
         size_t len, uint32_t gateway_ip)
@@ -162,7 +165,8 @@ static bool policy_allows(const struct egress_policy *p, const uint8_t *f,
     if (proto == 17 && sport == 68 && dport == 67)
         return true;
     /* DNS to the vmnet gateway's resolver. */
-    if (gateway_ip && dst == gateway_ip && proto == 17 && dport == 53)
+    if (!p->no_dns && gateway_ip && dst == gateway_ip && proto == 17 &&
+        dport == 53)
         return true;
 
     for (int i = 0; i < p->nrules; i++) {

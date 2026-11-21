@@ -45,6 +45,10 @@
  *                       to CIDR (and PORT, for TCP/UDP), plus ARP, DHCP and
  *                       DNS to the vmnet gateway. May be repeated. Without
  *                       any --allow, all egress is allowed.
+ *   --no-dns            with --allow: no DNS exemption either (the gateway's
+ *                       resolver forwards queries, so names could carry data
+ *                       out); a rule that allows the gateway's port 53 still
+ *                       does
  *   --verbose           log dropped packets to stderr
  *   --pool-dir=DIR      persistent identity directory (default:
  *                       ~/Library/Caches/solo5-vmnet)
@@ -95,7 +99,7 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: solo5-vmnet [--net=NAME] [--mode=shared|host] [--isolate]\n"
-            "                   [--allow=CIDR[:PORT]]... [--verbose]\n"
+            "                   [--allow=CIDR[:PORT]]... [--no-dns] [--verbose]\n"
             "                   [--pool-dir=DIR] [--pool-size=1..32]\n"
             "                   -- solo5-hvt [TENDER OPTIONS] [--] KERNEL "
             "[ARGS]\n");
@@ -201,6 +205,8 @@ int main(int argc, char **argv)
             const char *error;
             if (!policy_parse_rule(&policy, a + 8, &error))
                 errx(2, "--allow=%s: %s", a + 8, error);
+        } else if (strcmp(a, "--no-dns") == 0) {
+            policy.no_dns = true;
         } else if (strcmp(a, "--verbose") == 0) {
             verbose = true;
         } else if (strncmp(a, "--pool-dir=", 11) == 0) {

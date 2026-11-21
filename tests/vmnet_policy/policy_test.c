@@ -434,6 +434,29 @@ static void test_gateway_dns(void)
           "DNS exemption needs a known gateway");
 }
 
+static void test_no_dns(void)
+{
+    struct egress_policy p = {0};
+    uint8_t f[128];
+    uint32_t gateway = ip4(192, 168, 64, 1);
+    add_rule(&p, "192.168.64.1/32:18790");
+    p.no_dns = true;
+
+    size_t len = frame_udp(f, ip4(192, 168, 64, 10), gateway, 1234, 53);
+    check(!policy_allows(&p, f, len, gateway),
+          "no_dns: DNS to gateway resolver denied");
+    len = frame_tcp(f, ip4(192, 168, 64, 10), gateway, 1234, 18790);
+    check(policy_allows(&p, f, len, gateway),
+          "no_dns: allowed rule still allowed");
+    len = frame_udp(f, ip4(0, 0, 0, 0), ip4(255, 255, 255, 255), 68, 67);
+    check(policy_allows(&p, f, len, gateway),
+          "no_dns: DHCP still allowed");
+    add_rule(&p, "192.168.64.1/32:53");
+    len = frame_udp(f, ip4(192, 168, 64, 10), gateway, 1234, 53);
+    check(policy_allows(&p, f, len, gateway),
+          "no_dns: an explicit rule for the resolver allows it");
+}
+
 static void test_multiple_rules(void)
 {
     struct egress_policy p = {0};
@@ -475,6 +498,7 @@ int main(void)
     test_fragments();
     test_dhcp_and_broadcast();
     test_gateway_dns();
+    test_no_dns();
     test_multiple_rules();
 
     if (failures) {
