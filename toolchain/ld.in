@@ -93,5 +93,5 @@ exec @@CONFIG_TARGET_LD@@ \
     -L ${L} \
     -z max-page-size=@@CONFIG_TARGET_LD_MAX_PAGE_SIZE@@ \
     -static \
-    ${B} ${T} \
+    ${T} ${B} \
     "$@"
