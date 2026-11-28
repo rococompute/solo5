@@ -57,7 +57,14 @@ struct hvt *hvt_init(size_t mem_size)
         err(1, "KVM: ioctl (GET_API_VERSION) failed");
     if (ret != 12)
         errx(1, "KVM: API version is %d, solo5-hvt requires version 12", ret);
-    hvb->vmfd = ioctl(hvb->kvmfd, KVM_CREATE_VM, 0);
+    unsigned long vm_type = 0;
+#if defined(__aarch64__)
+    /* Some ARM hosts cannot create a VM with KVM's default 40-bit IPA. */
+    ret = ioctl(hvb->kvmfd, KVM_CHECK_EXTENSION, KVM_CAP_ARM_VM_IPA_SIZE);
+    if (ret > 0 && ret < 40)
+        vm_type = KVM_VM_TYPE_ARM_IPA_SIZE(ret);
+#endif
+    hvb->vmfd = ioctl(hvb->kvmfd, KVM_CREATE_VM, vm_type);
     if (hvb->vmfd == -1)
         err(1, "KVM: ioctl (CREATE_VM) failed");
 

@@ -464,6 +464,13 @@ case ${TARGET_CC_MACHINE} in
     aarch64-*)
         TARGET_ARCH=aarch64
         TARGET_LD_MAX_PAGE_SIZE=0x1000
+        if [ "${CONFIG_HOST}" = Linux ] && [ "${CONFIG_HOST_ARCH}" = aarch64 ]; then
+            # KVM's host mprotect operates on host page boundaries.
+            case $(getconf PAGESIZE) in
+                16384) TARGET_LD_MAX_PAGE_SIZE=0x4000 ;;
+                65536) TARGET_LD_MAX_PAGE_SIZE=0x10000 ;;
+            esac
+        fi
         CONFIG_HVT=1 CONFIG_SPT=1
         if [ "${CONFIG_HOST}" = "Darwin" ]; then
             # spt is Linux-only, and there is no seccomp on macOS.
