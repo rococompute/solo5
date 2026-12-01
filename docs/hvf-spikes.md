@@ -33,8 +33,9 @@ Cost: a store loop with a 4 KiB stride over 63 MiB (built to defeat the TLB)
 takes 8.4 ns per store with the 4 KiB granule against 3.7 ns with 16 KiB.
 Workloads with ordinary locality see much less difference.
 
-Decision: create every VM with a 4 KiB IPA granule and apply segment
-permissions at stage 2 only. macOS 26 is the minimum. Execute-only works, so
+The original implementation used a 4 KiB IPA granule for all images. The
+tender now selects 16 KiB for suitably aligned images and continues to
+apply segment permissions at stage 2. macOS 26 is the minimum. Execute-only works, so
 `xnor` passes on macOS, which KVM cannot do.
 
 ## 2. A deny-all seatbelt profile is enough

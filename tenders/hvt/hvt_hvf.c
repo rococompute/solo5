@@ -36,10 +36,7 @@
 #include "hvt_hvf.h"
 #include "hvt_sandbox_macos.h"
 
-/* Stage 2 granule requested in hvt_init(); see there. */
-#define HVF_IPA_GRANULE_SIZE 0x1000UL
-
-struct hvt *hvt_init(size_t mem_size)
+struct hvt *hvt_hvf_init(size_t mem_size, uint64_t load_alignment)
 {
     hv_return_t ret;
 
@@ -52,24 +49,25 @@ struct hvt *hvt_init(size_t mem_size)
         err(1, "malloc");
     memset(hvb, 0, sizeof(struct hvt_b));
 
-    /*
-     * Solo5 aarch64 guests are linked with 4 KiB aligned segments, but HVF
-     * defaults to the 16 KiB host page size for stage 2. Ask for a 4 KiB IPA
-     * granule so that hvt_guest_mprotect() can protect each segment exactly.
-     * The public API for this first appeared in macOS 26.
-     */
+    /* ELF protections are aligned to each LOAD's p_align. User memory grants
+     * are at least 64 KiB aligned. Use native stage-2 pages when every
+     * protection boundary permits it, including on guests with 4 KiB PTEs. */
+    hvb->ipa_granule = 4096;
     hv_vm_config_t config = NULL;
     if (__builtin_available(macOS 26.0, *)) {
         config = hv_vm_config_create();
         if (config == NULL)
             errx(1, "HVF: hv_vm_config_create() failed");
-        ret = hv_vm_config_set_ipa_granule(config, HV_IPA_GRANULE_4KB);
-        if (ret != HV_SUCCESS)
-            errx(1, "HVF: hv_vm_config_set_ipa_granule(4KB) failed: 0x%x",
-                 ret);
+        if (load_alignment >= 16384 && mem_size % 16384 == 0 &&
+            hv_vm_config_set_ipa_granule(config, HV_IPA_GRANULE_16KB) == HV_SUCCESS)
+            hvb->ipa_granule = 16384;
+        else {
+            ret = hv_vm_config_set_ipa_granule(config, HV_IPA_GRANULE_4KB);
+            if (ret != HV_SUCCESS)
+                errx(1, "HVF: hv_vm_config_set_ipa_granule(4KB) failed: 0x%x", ret);
+        }
     } else {
-        errx(1, "HVF: macOS 26 or newer is required (for a 4 KiB IPA "
-                "granule)");
+        errx(1, "HVF: macOS 26 or newer is required to select the IPA granule");
     }
 
     /*
@@ -155,15 +153,15 @@ int hvt_guest_mprotect(void *t_arg, uint64_t addr_start, uint64_t addr_end,
      *
      * Guest-side page protections:
      *
-     * Applied at stage 2 with the 4 KiB IPA granule set up in hvt_init(), so
+     * Applied at stage 2 with the granule selected for this image, so
      * every segment gets exactly its own permissions. Unlike on KVM, guest
      * X/NX is enforced too, as is execute-only.
      */
-    if ((addr_start & (HVF_IPA_GRANULE_SIZE - 1)) ||
-        (addr_end & (HVF_IPA_GRANULE_SIZE - 1))) {
-        warnx("HVF: segment [0x%" PRIx64 ", 0x%" PRIx64 ") is not 4 KiB "
-              "aligned",
-              addr_start, addr_end);
+    size_t granule = hvt->b->ipa_granule;
+    if ((addr_start & (granule - 1)) ||
+        (addr_end & (granule - 1))) {
+        warnx("HVF: segment [0x%" PRIx64 ", 0x%" PRIx64 ") is not %zu KiB aligned",
+              addr_start, addr_end, granule / 1024);
         errno = EINVAL;
         return -1;
     }

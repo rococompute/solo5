@@ -36,6 +36,9 @@
 typedef int (*guest_mprotect_fn_t)(void *t_arg, uint64_t addr_start,
                                    uint64_t addr_end, int prot);
 
+/* Minimum PT_LOAD alignment, or zero if unavailable. */
+uint64_t elf_load_alignment(int fd);
+
 /*
  * Load an ELF binary from (bin_fd) into (mem_size) bytes of memory at (*mem).
  * (p_min_loadaddr) is the lowest allowed load address within (*mem). (bin_name)

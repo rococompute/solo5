@@ -87,7 +87,11 @@ static inline void *hvt_checked_gpa_p(struct hvt *hvt, hvt_gpa_t gpa, size_t sz,
  * (hvt->mem) and (hvt->guest_mem_size) are valid after this function has been
  * called.
  */
+#if defined(__APPLE__)
+struct hvt *hvt_hvf_init(size_t mem_size, uint64_t load_alignment);
+#else
 struct hvt *hvt_init(size_t mem_size);
+#endif
 
 /*
  * Reserve guest memory for the network ring buffer, if a NET_BASIC device is

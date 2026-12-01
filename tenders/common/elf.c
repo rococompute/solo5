@@ -211,6 +211,39 @@ static int align_up(Elf64_Addr addr, Elf64_Xword align, Elf64_Addr *out_result)
 
 #define INV_EXE "invalid executable"
 
+/* The loader rounds each LOAD protection interval to its p_align. Return
+ * the least such alignment so a backend can choose its mapping granule.
+ * elf_load still validates the complete image before running it. */
+uint64_t elf_load_alignment(int fd)
+{
+    Elf64_Ehdr eh;
+    if (pread_in_full(fd, &eh, sizeof(eh), 0) != sizeof(eh) ||
+        !ehdr_is_valid(&eh))
+        return 0;
+    size_t bytes = eh.e_phnum * sizeof(Elf64_Phdr);
+    if (eh.e_phoff > INT64_MAX - bytes)
+        return 0;
+    Elf64_Phdr *ph = malloc(bytes);
+    if (!ph)
+        return 0;
+    uint64_t alignment = UINT64_MAX;
+    if (pread_in_full(fd, ph, bytes, eh.e_phoff) == (ssize_t)bytes) {
+        for (unsigned i = 0; i < eh.e_phnum; ++i) {
+            if (ph[i].p_type != PT_LOAD)
+                continue;
+            uint64_t a = ph[i].p_align;
+            if (!a || (a & (a - 1))) {
+                alignment = 0;
+                break;
+            }
+            if (a < alignment)
+                alignment = a;
+        }
+    }
+    free(ph);
+    return alignment == UINT64_MAX ? 0 : alignment;
+}
+
 void elf_load(int bin_fd, const char *bin_name, uint8_t *mem, size_t mem_size,
               uint64_t p_min_loadaddr, guest_mprotect_fn_t t_guest_mprotect,
               void *t_guest_mprotect_arg, uint64_t *p_entry, uint64_t *p_end)

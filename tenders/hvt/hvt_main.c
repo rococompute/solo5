@@ -498,7 +498,11 @@ int main(int argc, char **argv)
         err(1, "Could not install signal handler");
 
     hvt_mem_size(&mem_size);
+#if defined(__APPLE__)
+    struct hvt *hvt = hvt_hvf_init(mem_size, elf_load_alignment(elf_fd));
+#else
     struct hvt *hvt = hvt_init(mem_size);
+#endif
 
     if (no_net_ring == 0)
         hvt_net_reserve_ring(hvt, mft);

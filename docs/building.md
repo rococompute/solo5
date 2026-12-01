@@ -252,9 +252,10 @@ create a VM with a message saying how to re-sign it:
 codesign --force --sign - --entitlements tenders/hvt/solo5-hvt.entitlements solo5-hvt
 ```
 
-**Isolation.** Guest memory is protected at stage 2 with a 4 KiB granule
-(available since macOS 26), so each ELF segment gets exactly its own
-permissions: code is execute-only, read-only data is read-only, and writable
+**Isolation.** On macOS 26 and later, the tender selects a 16 KiB stage-2 granule
+when every ELF LOAD segment requests at least 16 KiB alignment and HVF
+supports it. Images with 4 KiB segments use a 4 KiB granule. Each segment
+gets its own permissions. Code is execute-only, read-only data is read-only, and writable
 data is never executable. Memory that is no ELF segment (the heap and stack)
 is not executable either. The one exception is user memory the unikernel
 declares in its manifest (`USER_MEMORY`, see

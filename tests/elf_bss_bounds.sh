@@ -34,6 +34,12 @@ static int protect_guest(void *unused, uint64_t start, uint64_t end, int prot)
 }
 int main(int argc, char **argv)
 {
+    if (argc == 3) {
+        int fd = open(argv[1], O_RDONLY);
+        assert(fd >= 0 && elf_load_alignment(fd) == strtoull(argv[2], NULL, 0));
+        close(fd);
+        return 0;
+    }
     assert(argc == 2);
     uint8_t *memory = malloc(0x400000);
     assert(memory);
@@ -67,5 +73,11 @@ for label,address,size,flags,ok in [('valid',0x100000+page,2*page,6,True),('outs
     path.write_bytes((header+text+bss).ljust(page,b'\0')+b'\0'*4)
     p=subprocess.run([str(root/'check'),str(path)],capture_output=True,timeout=5)
     assert (p.returncode==0)==ok,(label,p.returncode,p.stderr)
+for first, second, minimum in [(16384,65536,16384),(16384,4096,4096),(4096,16384,4096),(16384,0,0)]:
+    path=root/'alignment.elf'
+    ph=lambda a: struct.pack(endian+'IIQQQQQQ',1,4,0,0x100000,0,0,0,a)
+    path.write_bytes(header+ph(first)+ph(second))
+    subprocess.run([str(root/'check'),str(path),str(minimum)],check=True)
+print('PASS: LOAD alignment includes every segment and rejects invalid alignment')
 print('PASS: pure BSS is zeroed, range-checked, protected and included in kernel_end')
 PY
