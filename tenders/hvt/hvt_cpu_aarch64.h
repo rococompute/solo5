@@ -124,7 +124,7 @@
 #define MT_NORMAL        4
 #define MT_NORMAL_WT     5
 
-#define PROT_SECT_DEFAULT (PGT_DESC_TYPE_SECT | SECT_AF | SECT_S)
+#define PROT_SECT_DEFAULT (PGT_DESC_TYPE_SECT | SECT_AF | SECT_S | SECT_NG)
 #define PROT_SECT_NORMAL                                                       \
     (PROT_SECT_DEFAULT | SECT_PXN | SECT_UXN | ATTRINDX(MT_NORMAL))
 #define PROT_SECT_NORMAL_EXEC                                                  \
@@ -132,7 +132,7 @@
 #define PROT_SECT_DEVICE_nGnRE                                                 \
     (PROT_SECT_DEFAULT | SECT_PXN | SECT_UXN | ATTRINDX(MT_DEVICE_nGnRE))
 
-#define PROT_PAGE_DEFAULT        (PGT_DESC_TYPE_PAGE | SECT_AF | SECT_S)
+#define PROT_PAGE_DEFAULT        (PGT_DESC_TYPE_PAGE | SECT_AF | SECT_S | SECT_NG)
 #define PROT_PAGE_DEFAULT_NORMAL (PROT_PAGE_DEFAULT | ATTRINDX(MT_NORMAL))
 #define PROT_PAGE_DEFAULT_DEVICE (PROT_PAGE_DEFAULT | ATTRINDX(MT_DEVICE_nGnRE))
 #define PROT_PAGE_NORMAL (PROT_PAGE_DEFAULT_NORMAL | SECT_PXN | SECT_UXN)

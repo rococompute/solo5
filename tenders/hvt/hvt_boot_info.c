@@ -95,6 +95,9 @@ void hvt_boot_info_init(struct hvt *hvt, hvt_gpa_t gpa_kend, int cmdline_argc,
      * Extended fields for ring I/O negotiation.
      */
     bi->host_features = 0;
+#if defined(__aarch64__)
+    bi->host_features |= HVT_FEATURE_AARCH64_NG_BOOT_MAP;
+#endif
     bi->guest_features = 0;
     bi->net_ring = 0;
 

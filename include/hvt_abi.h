@@ -202,6 +202,10 @@ static inline void hvt_ring_kick(int ring_id)
 /* The tender can zero ranges inside an attached user memory grant. */
 #define HVT_FEATURE_USER_MEMORY_ZERO (1U << 2)
 
+/* All leaf descriptors in the AArch64 boot identity map are non-global.
+ * A guest that installs its own non-global maps can use separate ASIDs. */
+#define HVT_FEATURE_AARCH64_NG_BOOT_MAP (1U << 3)
+
 /*
  * A pointer to this structure is passed by the tender as the sole argument to
  * the guest entrypoint.
