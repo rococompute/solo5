@@ -33,6 +33,11 @@
 #include <string.h>
 #include <unistd.h>
 
+#ifdef __APPLE__
+#include <sys/mman.h>
+#include <sys/stat.h>
+#endif
+
 #if HVT_FREEBSD_ENABLE_CAPSICUM
 #include <sys/capsicum.h>
 #endif
@@ -43,6 +48,9 @@
 
 static bool module_in_use;
 static struct mft *host_mft;
+#ifdef __APPLE__
+static const uint8_t *block_maps[MFT_MAX_ENTRIES];
+#endif
 
 static void hypercall_block_write(struct hvt *hvt, hvt_gpa_t gpa)
 {
@@ -107,8 +115,16 @@ static void hypercall_block_read(struct hvt *hvt, hvt_gpa_t gpa)
         return;
     }
 
-    ret = pread(e->b.hostfd, HVT_CHECKED_GPA_P(hvt, rd->data, rd->len), rd->len,
-                pos);
+    void *dest = HVT_CHECKED_GPA_P(hvt, rd->data, rd->len);
+#ifdef __APPLE__
+    const uint8_t *map = block_maps[e - host_mft->e];
+    if (map) {
+        memcpy(dest, map + pos, rd->len);
+        rd->ret = SOLO5_R_OK;
+        return;
+    }
+#endif
+    ret = pread(e->b.hostfd, dest, rd->len, pos);
     if (ret == -1) {
         fprintf(stderr, "Fatal error when reading: %s\n", strerror(errno));
         exit(1);
@@ -228,6 +244,19 @@ static int setup(struct hvt *hvt, struct mft *mft)
                                          "1 block (%hu bytes) "
                                          "in size",
                  name, block_size);
+
+#ifdef __APPLE__
+        /* Serve reads from the host file cache without a pread per fault.
+         * MAP_SHARED observes block writes through the existing descriptor.
+         * The device capacity is fixed for the lifetime of the guest. */
+        struct stat st;
+        int fd = mft->e[i].b.hostfd;
+        if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == capacity) {
+            void *map = mmap(NULL, capacity, PROT_READ, MAP_SHARED, fd, 0);
+            if (map != MAP_FAILED)
+                block_maps[i] = map;
+        }
+#endif
     }
 
 #if HVT_FREEBSD_ENABLE_CAPSICUM
