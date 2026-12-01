@@ -43,6 +43,9 @@
 
 #define HVT_ABI_VERSION 2
 
+/* Physical address of the HVT boot information on AArch64. */
+#define HVT_AARCH64_BOOT_INFO 0x10000
+
 /*
  * Lowest virtual address at which guests can be loaded.
  */
@@ -196,6 +199,9 @@ static inline void hvt_ring_kick(int ring_id)
  */
 #define HVT_FEATURE_RANDOM (1U << 1)
 
+/* The tender can zero ranges inside an attached user memory grant. */
+#define HVT_FEATURE_USER_MEMORY_ZERO (1U << 2)
+
 /*
  * A pointer to this structure is passed by the tender as the sole argument to
  * the guest entrypoint.
@@ -242,6 +248,7 @@ enum hvt_hypercall {
      * served when its HVT_FEATURE_* bit is set in host_features.
      */
     HVT_HYPERCALL_RANDOM,
+    HVT_HYPERCALL_USER_MEMORY_ZERO,
     HVT_HYPERCALL_MAX
 };
 
@@ -357,6 +364,14 @@ struct hvt_hc_random {
     size_t len;
 
     /* OUT */
+    int ret;
+};
+
+/* On success every byte in the range is zero. Only issue this request
+ * when HVT_FEATURE_USER_MEMORY_ZERO is advertised. */
+struct hvt_hc_user_memory_zero {
+    HVT_GUEST_PTR(void *) data;
+    size_t len;
     int ret;
 };
 

@@ -47,6 +47,7 @@
     defined(__APPLE__)
 
 #include <sys/types.h>
+#include <sys/mman.h>
 #include <sys/event.h>
 #include <sys/time.h>
 
@@ -333,8 +334,55 @@ static void hypercall_random(struct hvt *hvt, hvt_gpa_t gpa)
     r->ret = SOLO5_R_OK;
 }
 
+#if defined(__APPLE__) && defined(MADV_ZERO)
+static const struct mft *user_memory_manifest;
+static size_t host_page_size;
+
+static void hypercall_user_memory_zero(struct hvt *hvt, hvt_gpa_t gpa)
+{
+    struct hvt_hc_user_memory_zero *r = HVT_CHECKED_GPA_P(hvt, gpa, sizeof(*r));
+    hvt_gpa_t address = r->data;
+    size_t len = r->len;
+
+    for (unsigned i = 0; i < user_memory_manifest->entries; i++) {
+        const struct mft_entry *e = &user_memory_manifest->e[i];
+        if (e->type != MFT_USER_MEMORY || !e->attached)
+            continue;
+        hvt_gpa_t base = e->u.user_memory.address;
+        size_t size = e->u.user_memory.size;
+        if (address < base || address - base > size ||
+            len > size - (address - base))
+            continue;
+
+        if (len) {
+            unsigned char *dest = HVT_CHECKED_GPA_P(hvt, address, len);
+            size_t prefix = -(uintptr_t)dest & (host_page_size - 1);
+            if (prefix > len)
+                prefix = len;
+            size_t bulk = (len - prefix) & ~(host_page_size - 1);
+            /* MADV_ZERO operates on whole host pages. Preserve neighbours. */
+            if (bulk && madvise(dest + prefix, bulk, MADV_ZERO) == 0) {
+                memset(dest, 0, prefix);
+                memset(dest + prefix + bulk, 0, len - prefix - bulk);
+            } else {
+                memset(dest, 0, len);
+            }
+        }
+        r->ret = SOLO5_R_OK;
+        return;
+    }
+    r->ret = SOLO5_R_EINVAL;
+}
+#endif
+
 static int setup(struct hvt *hvt, struct mft *mft)
 {
+#if defined(__APPLE__) && defined(MADV_ZERO)
+    user_memory_manifest = mft;
+    host_page_size = (size_t)getpagesize();
+    assert(hvt_core_register_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO,
+                                       hypercall_user_memory_zero) == 0);
+#endif
     if (waitsetfd == -1)
         setup_waitset();
 

@@ -98,6 +98,8 @@ void hvt_boot_info_init(struct hvt *hvt, hvt_gpa_t gpa_kend, int cmdline_argc,
     bi->guest_features = 0;
     bi->net_ring = 0;
 
+    if (hvt_core_hypercalls[HVT_HYPERCALL_USER_MEMORY_ZERO] != NULL)
+        bi->host_features |= HVT_FEATURE_USER_MEMORY_ZERO;
     if (hvt_core_hypercalls[HVT_HYPERCALL_RANDOM] != NULL)
         bi->host_features |= HVT_FEATURE_RANDOM;
 
