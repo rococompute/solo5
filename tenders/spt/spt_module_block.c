@@ -71,7 +71,7 @@ static int handle_cmdarg(char *cmdarg, struct mft *mft)
             return -1;
         }
         off_t capacity;
-        int fd = block_attach(path, &capacity);
+        int fd = block_attach(path, &capacity, 0);
         /* e->u.block_basic.block_size is set either by option or generated
          * later by setup().
          */

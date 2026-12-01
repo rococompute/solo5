@@ -45,10 +45,14 @@
 #include "../common/block_attach.h"
 #include "hvt.h"
 #include "solo5.h"
+#ifdef __APPLE__
+#include "hvt_hvf.h"
+#endif
 
 static bool module_in_use;
 static struct mft *host_mft;
 #ifdef __APPLE__
+static const struct mft_entry *readonly_block;
 static const uint8_t *block_maps[MFT_MAX_ENTRIES];
 #endif
 
@@ -62,6 +66,13 @@ static void hypercall_block_write(struct hvt *hvt, hvt_gpa_t gpa)
         wr->ret = SOLO5_R_EINVAL;
         return;
     }
+
+#ifdef __APPLE__
+    if (e == readonly_block) {
+        wr->ret = SOLO5_R_EINVAL;
+        return;
+    }
+#endif
 
     ssize_t ret;
     off_t pos, end;
@@ -171,7 +182,12 @@ static int handle_cmdarg(char *cmdarg, struct mft *mft)
             return -1;
         }
         off_t capacity;
-        int fd = block_attach(path, &capacity);
+        int readonly = 0;
+#ifdef __APPLE__
+        const char *view = getenv("SOLO5_HVT_READONLY_BLOCK");
+        readonly = view && strcmp(name, view) == 0;
+#endif
+        int fd = block_attach(path, &capacity, readonly);
         /* e->u.block_basic.block_size is set either by option or generated
          * later by setup().
          */
@@ -205,6 +221,61 @@ static int handle_cmdarg(char *cmdarg, struct mft *mft)
 
     return 0;
 }
+
+#ifdef __APPLE__
+/* Opt-in for an immutable regular file. Keep the view within --mem and above
+ * every byte that HVT_CHECKED_GPA_P accepts, including for hypercall output. */
+void hvt_block_reserve_view(struct hvt *hvt, struct mft *mft, hvt_gpa_t kernel_end)
+{
+    const char *name = getenv("SOLO5_HVT_READONLY_BLOCK");
+    if (!name || !*name)
+        return;
+    unsigned index;
+    struct mft_entry *e = mft_get_by_name(mft, name, MFT_DEV_BLOCK_BASIC, &index);
+    if (!e || !e->attached)
+        errx(1, "Read-only block '%s' is not attached", name);
+    readonly_block = e;
+    size_t size = e->u.block_basic.capacity;
+    struct stat st;
+    if (fstat(e->b.hostfd, &st) == -1 || !S_ISREG(st.st_mode) ||
+        st.st_size <= 0 || (uint64_t)st.st_size != size ||
+        size % getpagesize() || size >= hvt->guest_mem_size)
+        return;
+
+    uint64_t top = hvt->guest_mem_size;
+    uint64_t start = top - size;
+    for (unsigned i = 0; i < mft->entries; ++i) {
+        const struct mft_entry *grant = &mft->e[i];
+        if (grant->type == MFT_USER_MEMORY && grant->attached) {
+            uint64_t end = grant->u.user_memory.address + grant->u.user_memory.size;
+            if (end > kernel_end)
+                kernel_end = end;
+        }
+    }
+    if (kernel_end > start || start - kernel_end < HVT_GUEST_MIN_FREE)
+        return;
+
+    void *map = mmap(NULL, size, PROT_READ, MAP_PRIVATE, e->b.hostfd, 0);
+    if (map == MAP_FAILED)
+        return;
+    if (hv_vm_unmap(start, size) != HV_SUCCESS) {
+        munmap(map, size);
+        return;
+    }
+    if (hv_vm_map(map, start, size, HV_MEMORY_READ | HV_MEMORY_EXEC) != HV_SUCCESS) {
+        if (hv_vm_map(hvt->mem + start, start, size,
+                      HV_MEMORY_READ | HV_MEMORY_WRITE) != HV_SUCCESS)
+            errx(1, "HVF: could not restore guest RAM after block map failed");
+        munmap(map, size);
+        return;
+    }
+    block_maps[index] = map;
+    hvt->b->block_view_handle = index;
+    hvt->b->block_view_size = size;
+    hvt->b->block_view_gpa = start;
+    hvt->guest_mem_size = start;
+}
+#endif
 
 static int setup(struct hvt *hvt, struct mft *mft)
 {
@@ -251,7 +322,7 @@ static int setup(struct hvt *hvt, struct mft *mft)
          * The device capacity is fixed for the lifetime of the guest. */
         struct stat st;
         int fd = mft->e[i].b.hostfd;
-        if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == capacity) {
+        if (!block_maps[i] && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == capacity) {
             void *map = mmap(NULL, capacity, PROT_READ, MAP_SHARED, fd, 0);
             if (map != MAP_FAILED)
                 block_maps[i] = map;

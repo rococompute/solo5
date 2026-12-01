@@ -34,6 +34,6 @@
  * Attach to the block device specified by (path). Returns the file descriptor
  * and device capacity in * bytes in (*capacity).
  */
-int block_attach(const char *path, off_t *capacity_);
+int block_attach(const char *path, off_t *capacity_, int readonly);
 
 #endif /* COMMON_BLOCK_ATTACH_H */

@@ -252,6 +252,14 @@ create a VM with a message saying how to re-sign it:
 codesign --force --sign - --entitlements tenders/hvt/solo5-hvt.entitlements solo5-hvt
 ```
 
+Set `SOLO5_HVT_READONLY_BLOCK` to an attached block device's manifest name
+to open the device read-only on macOS. Keep its backing file immutable while
+the guest runs. For a host-page-aligned regular file that fits alongside the
+kernel and its user memory grants, HVF offers the guest a read/execute view
+through `HVT_FEATURE_BLOCK_VIEW`. The view counts toward `--mem` and sits
+above the ordinary RAM accepted by hypercalls. Unsupported file layouts
+continue to serve reads through the block interface.
+
 **Isolation.** On macOS 26 and later, the tender selects a 16 KiB stage-2 granule
 when every ELF LOAD segment requests at least 16 KiB alignment and HVF
 supports it. Images with 4 KiB segments use a 4 KiB granule. Each segment

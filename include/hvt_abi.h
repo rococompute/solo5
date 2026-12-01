@@ -206,6 +206,10 @@ static inline void hvt_ring_kick(int ring_id)
  * A guest that installs its own non-global maps can use separate ASIDs. */
 #define HVT_FEATURE_AARCH64_NG_BOOT_MAP (1U << 3)
 
+/* A read-only block attachment is also mapped at a guest physical address.
+ * The view lies outside ordinary RAM. Its bytes may back executable pages. */
+#define HVT_FEATURE_BLOCK_VIEW (1U << 4)
+
 /*
  * A pointer to this structure is passed by the tender as the sole argument to
  * the guest entrypoint.
@@ -226,6 +230,9 @@ struct hvt_boot_info {
     uint32_t host_features; /* Features offered by the tender */
     uint32_t guest_features; /* Features accepted by the guest */
     HVT_GUEST_PTR(void *) net_ring; /* GPA of network ring, 0 if absent */
+    uint64_t block_view_handle;
+    uint64_t block_view_gpa;
+    uint64_t block_view_size;
 };
 
 /*

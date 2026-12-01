@@ -36,9 +36,9 @@
  * Attach to the block device specified by (path), returning its capacity in
  * bytes in (*capacity).
  */
-int block_attach(const char *path, off_t *capacity_)
+int block_attach(const char *path, off_t *capacity_, int readonly)
 {
-    int fd = open(path, O_RDWR);
+    int fd = open(path, readonly ? O_RDONLY : O_RDWR);
     if (fd == -1)
         err(1, "Could not open block device: %s", path);
     off_t capacity = lseek(fd, 0, SEEK_END);

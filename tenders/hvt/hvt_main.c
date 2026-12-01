@@ -513,6 +513,9 @@ int main(int argc, char **argv)
 
     hvt_user_memory_attach(hvt, mft, image.start, gpa_kend);
 
+#if defined(__APPLE__)
+    hvt_block_reserve_view(hvt, mft, gpa_kend);
+#endif
     hvt_vcpu_init(hvt, gpa_ep);
 
     setup_modules(hvt, mft);

@@ -88,6 +88,7 @@ static inline void *hvt_checked_gpa_p(struct hvt *hvt, hvt_gpa_t gpa, size_t sz,
  * called.
  */
 #if defined(__APPLE__)
+void hvt_block_reserve_view(struct hvt *hvt, struct mft *mft, hvt_gpa_t kernel_end);
 struct hvt *hvt_hvf_init(size_t mem_size, uint64_t load_alignment);
 #else
 struct hvt *hvt_init(size_t mem_size);
