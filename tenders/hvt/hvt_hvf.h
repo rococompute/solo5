@@ -31,6 +31,7 @@
 struct hvt_b {
     size_t ipa_granule;
     uint64_t block_view_handle, block_view_gpa, block_view_size;
+    bool block_extents;
     hv_vcpu_t vcpu;
     /*
      * Owned by the framework, valid for the lifetime of the vcpu and updated

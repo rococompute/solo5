@@ -101,6 +101,10 @@ void hvt_boot_info_init(struct hvt *hvt, hvt_gpa_t gpa_kend, int cmdline_argc,
     bi->guest_features = 0;
     bi->net_ring = 0;
 #ifdef __APPLE__
+    if (hvt->b->block_extents) {
+        bi->block_view_handle = hvt->b->block_view_handle;
+        bi->host_features |= HVT_FEATURE_BLOCK_EXTENTS;
+    }
     if (hvt->b->block_view_size) {
         bi->block_view_handle = hvt->b->block_view_handle;
         bi->block_view_gpa = hvt->b->block_view_gpa;

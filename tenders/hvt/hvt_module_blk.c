@@ -53,7 +53,7 @@ static bool module_in_use;
 static struct mft *host_mft;
 #ifdef __APPLE__
 static const struct mft_entry *readonly_block;
-static const uint8_t *block_maps[MFT_MAX_ENTRIES];
+static uint8_t *block_maps[MFT_MAX_ENTRIES];
 #endif
 
 static void hypercall_block_write(struct hvt *hvt, hvt_gpa_t gpa)
@@ -223,6 +223,43 @@ static int handle_cmdarg(char *cmdarg, struct mft *mft)
 }
 
 #ifdef __APPLE__
+/* These slots live above all hypercall-accessible RAM. A published slot is
+ * never reused: forked address spaces can retain the same physical page. */
+#define EXTENT_SLOTS 64u
+static uint64_t extent_base, extent_offsets[EXTENT_SLOTS];
+static unsigned extent_count;
+
+static void hypercall_block_extent(struct hvt *hvt, hvt_gpa_t gpa)
+{
+    struct hvt_hc_block_extent *req = HVT_CHECKED_GPA_P(hvt, gpa, sizeof(*req));
+    uint64_t offset = req->offset;
+    req->gpa = 0;
+    if (!hvt->b->block_extents || readonly_block == NULL ||
+        req->handle != (uint64_t)(readonly_block - host_mft->e) ||
+        offset % HVT_BLOCK_EXTENT_SIZE)
+        return;
+    uint64_t capacity = readonly_block->u.block_basic.capacity;
+    uint8_t *map = block_maps[req->handle];
+    if (!map || offset >= capacity)
+        return;
+    for (unsigned i = 0; i < extent_count; ++i)
+        if (extent_offsets[i] == offset) {
+            req->gpa = extent_base + (uint64_t)i * HVT_BLOCK_EXTENT_SIZE;
+            return;
+        }
+    if (extent_count == EXTENT_SLOTS)
+        return;
+    size_t length = capacity - offset;
+    if (length > HVT_BLOCK_EXTENT_SIZE)
+        length = HVT_BLOCK_EXTENT_SIZE;
+    uint64_t dest = extent_base + (uint64_t)extent_count * HVT_BLOCK_EXTENT_SIZE;
+    if (hv_vm_map(map + offset, dest, length,
+                  HV_MEMORY_READ | HV_MEMORY_EXEC) != HV_SUCCESS)
+        return;
+    extent_offsets[extent_count++] = offset;
+    req->gpa = dest;
+}
+
 /* Opt-in for an immutable regular file. Keep the view within --mem and above
  * every byte that HVT_CHECKED_GPA_P accepts, including for hypercall output. */
 void hvt_block_reserve_view(struct hvt *hvt, struct mft *mft, hvt_gpa_t kernel_end)
@@ -239,11 +276,11 @@ void hvt_block_reserve_view(struct hvt *hvt, struct mft *mft, hvt_gpa_t kernel_e
     struct stat st;
     if (fstat(e->b.hostfd, &st) == -1 || !S_ISREG(st.st_mode) ||
         st.st_size <= 0 || (uint64_t)st.st_size != size ||
-        size % getpagesize() || size >= hvt->guest_mem_size)
+        size % getpagesize())
         return;
 
     uint64_t top = hvt->guest_mem_size;
-    uint64_t start = top - size;
+    uint64_t start = size < top ? top - size : 0;
     for (unsigned i = 0; i < mft->entries; ++i) {
         const struct mft_entry *grant = &mft->e[i];
         if (grant->type == MFT_USER_MEMORY && grant->attached) {
@@ -252,8 +289,29 @@ void hvt_block_reserve_view(struct hvt *hvt, struct mft *mft, hvt_gpa_t kernel_e
                 kernel_end = end;
         }
     }
-    if (kernel_end > start || start - kernel_end < HVT_GUEST_MIN_FREE)
+    const char *mode = getenv("SOLO5_HVT_BLOCK_EXTENTS");
+    if ((mode && strcmp(mode, "force") == 0) || kernel_end > start ||
+        start - kernel_end < HVT_GUEST_MIN_FREE) {
+        const size_t bank = EXTENT_SLOTS * HVT_BLOCK_EXTENT_SIZE;
+        if (!mode || (strcmp(mode, "1") && strcmp(mode, "force")) ||
+            bank > top || kernel_end > top - bank ||
+            top - bank - kernel_end < HVT_GUEST_MIN_FREE ||
+            HVT_BLOCK_EXTENT_SIZE % getpagesize())
+            return;
+        void *map = mmap(NULL, size, PROT_READ, MAP_PRIVATE, e->b.hostfd, 0);
+        if (map == MAP_FAILED)
+            return;
+        if (hv_vm_unmap(top - bank, bank) != HV_SUCCESS) {
+            munmap(map, size);
+            return;
+        }
+        block_maps[index] = map;
+        extent_base = top - bank;
+        hvt->guest_mem_size = extent_base;
+        hvt->b->block_view_handle = index;
+        hvt->b->block_extents = true;
         return;
+    }
 
     void *map = mmap(NULL, size, PROT_READ, MAP_PRIVATE, e->b.hostfd, 0);
     if (map == MAP_FAILED)
@@ -287,6 +345,11 @@ static int setup(struct hvt *hvt, struct mft *mft)
                                        hypercall_block_write) == 0);
     assert(hvt_core_register_hypercall(HVT_HYPERCALL_BLOCK_READ,
                                        hypercall_block_read) == 0);
+
+#ifdef __APPLE__
+    assert(hvt_core_register_hypercall(HVT_HYPERCALL_BLOCK_EXTENT,
+                                       hypercall_block_extent) == 0);
+#endif
 
     for (unsigned i = 0; i != mft->entries; i++) {
         if (mft->e[i].type != MFT_DEV_BLOCK_BASIC || !mft->e[i].attached)

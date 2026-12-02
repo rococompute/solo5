@@ -210,6 +210,10 @@ static inline void hvt_ring_kick(int ring_id)
  * The view lies outside ordinary RAM. Its bytes may back executable pages. */
 #define HVT_FEATURE_BLOCK_VIEW (1U << 4)
 
+/* block_view_handle identifies the attachment offering immutable extents. */
+#define HVT_FEATURE_BLOCK_EXTENTS (1U << 5)
+#define HVT_BLOCK_EXTENT_SIZE 65536u
+
 /*
  * A pointer to this structure is passed by the tender as the sole argument to
  * the guest entrypoint.
@@ -260,6 +264,7 @@ enum hvt_hypercall {
      */
     HVT_HYPERCALL_RANDOM,
     HVT_HYPERCALL_USER_MEMORY_ZERO,
+    HVT_HYPERCALL_BLOCK_EXTENT,
     HVT_HYPERCALL_MAX
 };
 
@@ -304,6 +309,13 @@ struct hvt_hc_block_read {
 
     /* OUT */
     int ret;
+};
+
+/* Request an offset aligned to HVT_BLOCK_EXTENT_SIZE. The mapping ends at
+ * the next extent boundary or device end and remains read-only until VM
+ * exit. Zero means unavailable; ordinary block reads still work. */
+struct hvt_hc_block_extent {
+    uint64_t handle, offset, gpa;
 };
 
 /* HVT_HYPERCALL_NET_WRITE */
